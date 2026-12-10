@@ -94,19 +94,11 @@ button:disabled { cursor: default; }
 
 .brand a { display: block; padding: 2px 6px 2px 0; text-decoration: none; }
 .brand-lockup { display: flex; align-items: center; gap: 11px; }
-.brand-mark {
-  flex: none; display: inline-block; padding: 6px 10px 4px 7px;
-  border: 2px solid #ded8bd; background: #242927;
-  color: #f1e5bb; font: italic 900 23px/1 "Arial Black", Arial, sans-serif;
-  letter-spacing: -0.1em; box-shadow: inset 0 0 0 2px #896949, 1px 2px #080d0e;
-  transform: skewX(-8deg);
-}
 .brand-wordmark {
   display: block; white-space: nowrap; padding-right: 4px;
   color: #f0eee3; font: italic 400 51px/1.05 Impact, Haettenschweiler, "Arial Narrow", sans-serif;
   letter-spacing: 0.025em; text-shadow: 1px 1px #7b7674, 2px 2px #3d372e, 3px 4px #101014;
 }
-.brand-wordmark b { font-weight: inherit; color: #e9ae53; }
 .brand small {
   display: block; padding: 5px 8px 0 67px; color: #f4ddaf;
   font-size: 12px; font-weight: bold; letter-spacing: 0.18em; text-shadow: 1px 1px #141919;
@@ -756,7 +748,6 @@ dialog::backdrop { background: #121514bc; }
   }
   .brand { position: static; grid-column: 1 / -1; margin-bottom: 4px; }
   .brand-wordmark { font-size: clamp(29px, 8.5vw, 43px); }
-  .brand-mark { padding: 4px 7px 3px 5px; font-size: 16px; }
   .brand-lockup { gap: 8px; }
   .brand small { padding-top: 2px; font-size: 11px; }
   .match-mode { display: block; position: static; grid-area: 2 / 2; text-align: center; }
@@ -846,7 +837,23 @@ body.vertical-portal {
 .vertical-portal .brand a { padding: 0; }
 .vertical-portal .brand-lockup {
   position: relative; display: block; width: 100%; aspect-ratio: 379 / 66;
-  background: url("assets/relay-title-plate.png") center / contain no-repeat;
+  background: url("assets/devkey-wordmark.webp") 66% 38% / auto 80% no-repeat;
+}
+/* The original title plate supplies the shield and the gold underline. */
+.vertical-portal .brand-lockup::before,
+.vertical-portal .brand-lockup::after {
+  content: ""; position: absolute; inset-block: 0; pointer-events: none;
+  background: url("assets/relay-title-plate.png") no-repeat;
+}
+.vertical-portal .brand-lockup::before {
+  left: 17%; width: 16.45%;
+  background-size: auto 100%;
+}
+.vertical-portal .brand-lockup::after {
+  inset-inline: 33.65% 17.65%;
+  background-size: 127.5% 100%;
+  background-position: 77% top;
+  clip-path: inset(88.64% 0 0);
 }
 .vertical-portal .brand-lockup > span {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
@@ -1016,6 +1023,8 @@ body.vertical-portal {
 }
 @media (forced-colors: active) {
   .vertical-portal .brand-lockup { width: auto; aspect-ratio: auto; background: none; }
+  .vertical-portal .brand-lockup::before,
+  .vertical-portal .brand-lockup::after { content: none; }
   .vertical-portal .brand-lockup .brand-wordmark { position: static; width: auto; height: auto; clip-path: none; font-size: clamp(20px,5vw,38px); }
 }
 
