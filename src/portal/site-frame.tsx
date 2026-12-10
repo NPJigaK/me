@@ -86,14 +86,9 @@ export function Masthead() {
   return (
     <header className="masthead">
       <h1 className="brand">
-        <a href="#top" aria-label="STRIKE RELAY トップ">
+        <a href="#top" aria-label="Devkey トップ">
           <span className="brand-lockup">
-            <span className="brand-mark" aria-hidden="true">
-              SR
-            </span>
-            <span className="brand-wordmark">
-              STRIKE <b>RELAY</b>
-            </span>
+            <span className="brand-wordmark">Devkey</span>
           </span>
           <small>基本プレイ無料オンラインFPS</small>
         </a>
