@@ -7,7 +7,7 @@ export function PortalBar({ signedIn, onOpenDetail }: { signedIn: boolean; onOpe
     <div className="portal-bar">
       <div className="site-width portal-inner">
         <span className="network">
-          <i aria-hidden="true">RN</i> RELAY NETWORK
+          <i aria-hidden="true">DN</i> DEVKEY NETWORK
         </span>
         <div className="portal-links">
           <button type="button" id="portal-member" onClick={() => onOpenDetail("register")}>
@@ -116,7 +116,7 @@ export function SiteFooter({ onOpenDetail }: { onOpenDetail: OpenDetail }) {
         </button>
         <a href="#top">ページの先頭</a>
       </div>
-      <p>© 2013 RELAY NETWORK. STRIKE RELAY は架空のゲームです。</p>
+      <p>© 2013 DEVKEY NETWORK. STRIKE RELAY は架空のゲームです。</p>
     </footer>
   );
 }
