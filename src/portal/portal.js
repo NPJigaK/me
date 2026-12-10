@@ -1,5 +1,5 @@
 /** @type {Record<string, string>} */
-const categories = {
+export const categories = {
   notice: "お知らせ",
   update: "アップデート",
   event: "イベント",
@@ -136,7 +136,22 @@ export function getRankingRows(type = "players") {
   return rankings[type];
 }
 
-export function mountPortal({ setNewsRows, setRankingRows }) {
+/**
+ * @param {string} key
+ * @param {number} current
+ * @param {number} count
+ */
+export function getNextTabIndex(key, current, count) {
+  switch (key) {
+    case "ArrowLeft": return (current - 1 + count) % count;
+    case "ArrowRight": return (current + 1) % count;
+    case "Home": return 0;
+    case "End": return count - 1;
+    default: return undefined;
+  }
+}
+
+export function mountPortal() {
   const lifecycle = new AbortController();
   const downloads = new Map();
   const portalTitle = document.title;
@@ -146,10 +161,6 @@ export function mountPortal({ setNewsRows, setRankingRows }) {
     target.addEventListener(type, handler, { signal: lifecycle.signal });
   }
 
-  const newsPanel = document.getElementById("news-panel");
-  const allNews = document.getElementById("all-news");
-  const allNewsTab = document.getElementById("news-tab-all");
-  const rankPanel = document.getElementById("rank-panel");
   const detailDialog = document.getElementById("detail");
   const detailTitle = document.getElementById("detail-title");
   const accountState = document.getElementById("account-state");
@@ -158,8 +169,6 @@ export function mountPortal({ setNewsRows, setRankingRows }) {
   const portalMember = document.getElementById("portal-member");
   const bulletin = document.getElementById("bulletin");
 
-  let activeNews = "all";
-  let expandedNews = false;
   let signedIn = false;
 
   function element(tag, className, content) {
@@ -184,12 +193,6 @@ export function mountPortal({ setNewsRows, setRankingRows }) {
     return link;
   }
 
-  function renderNews() {
-    setNewsRows(getNewsRows(activeNews, expandedNews));
-    allNews.textContent = expandedNews ? "最新8件へ" : (activeNews === "all" ? "一覧を見る" : "全件一覧へ");
-    allNews.setAttribute("aria-expanded", String(expandedNews));
-  }
-
   function connectTabs(list, panel, onChange) {
     const tabs = Array.from(list.querySelectorAll("button[role='tab']"));
     function activate(tab) {
@@ -206,29 +209,14 @@ export function mountPortal({ setNewsRows, setRankingRows }) {
     listen(list, "keydown", (event) => {
       const current = tabs.indexOf(event.target);
       if (current < 0) return;
-      let next;
-      switch (event.key) {
-        case "ArrowLeft": next = (current - 1 + tabs.length) % tabs.length; break;
-        case "ArrowRight": next = (current + 1) % tabs.length; break;
-        case "Home": next = 0; break;
-        case "End": next = tabs.length - 1; break;
-        default: return;
-      }
+      const next = getNextTabIndex(event.key, current, tabs.length);
+      if (next === undefined) return;
       event.preventDefault();
       tabs[next].focus();
       activate(tabs[next]);
     });
     return activate;
   }
-
-  const chooseNews = connectTabs(document.querySelector(".news-tabs"), newsPanel, (tab) => {
-    activeNews = tab.dataset.news;
-    expandedNews = false;
-    renderNews();
-  });
-  const chooseRankings = connectTabs(document.querySelector(".rank-tabs"), rankPanel, (tab) => {
-    setRankingRows(getRankingRows(tab.dataset.rank));
-  });
 
   const campaignPanel = document.getElementById("campaign-panel");
   const verticalCampaign = campaignPanel.closest(".campaign").dataset.slideAxis === "y";
@@ -312,12 +300,6 @@ export function mountPortal({ setNewsRows, setRankingRows }) {
   listen(document, "visibilitychange", scheduleCampaign);
   listen(detailDialog, "close", scheduleCampaign);
   listen(reducedMotion, "change", (event) => setCampaignPaused(event.matches));
-
-  listen(allNews, "click", () => {
-    if (activeNews !== "all") chooseNews(allNewsTab);
-    expandedNews = !expandedNews;
-    renderNews();
-  });
 
   function updateAccount() {
     accountState.textContent = signedIn ? "RELAY_GUEST でログイン中" : "ゲストIDでログインできます";
@@ -529,8 +511,6 @@ export function mountPortal({ setNewsRows, setRankingRows }) {
     }
   });
 
-  chooseNews(allNewsTab);
-  chooseRankings(document.getElementById("rank-tab-players"));
   updateAccount();
   for (const [index, slide] of campaignSlides.entries()) {
     slide.toggleAttribute("data-active", index === 0);

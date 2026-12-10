@@ -1,17 +1,9 @@
-// Adapted from retro-fps-website-ui src/index.html (3296807) for React.
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { categories, getNewsRows, getNextTabIndex, getRankingRows, mountPortal } from "./portal";
 
-import type { getNewsRows, getRankingRows } from "./portal";
+export function PortalView() {
+  useEffect(mountPortal, []);
 
-type NewsRows = ReturnType<typeof getNewsRows>;
-type RankingRows = ReturnType<typeof getRankingRows>;
-
-export function PortalView({
-  newsRows,
-  rankingRows,
-}: {
-  newsRows: NewsRows;
-  rankingRows: RankingRows;
-}) {
   return (
     <>
       <a className="skip-link" href="#news">
@@ -24,8 +16,8 @@ export function PortalView({
         <main>
           <div className="columns">
             <PlayColumn />
-            <CenterColumn newsRows={newsRows} />
-            <EventsColumn rankingRows={rankingRows} />
+            <CenterColumn />
+            <EventsColumn />
           </div>
         </main>
         <SiteFooter />
@@ -206,11 +198,11 @@ function PlayColumn() {
   );
 }
 
-function CenterColumn({ newsRows }: { newsRows: NewsRows }) {
+function CenterColumn() {
   return (
     <div className="center-column">
       <Campaign />
-      <News rows={newsRows} />
+      <News />
       <Bulletin />
       <ClanBoard />
     </div>
@@ -313,7 +305,75 @@ function Campaign() {
   );
 }
 
-function News({ rows }: { rows: NewsRows }) {
+const newsTabs = [
+  { value: "all", label: "すべて" },
+  { value: "notice", label: categories.notice },
+  { value: "update", label: categories.update },
+  { value: "event", label: categories.event },
+  { value: "maintenance", label: categories.maintenance },
+] as const;
+
+const rankTabs = [
+  { value: "players", label: "個人" },
+  { value: "clans", label: "クラン" },
+] as const;
+
+function SectionTabs<T extends string>({
+  section,
+  label,
+  tabs,
+  value,
+  onSelect,
+}: {
+  section: "news" | "rank";
+  label: string;
+  tabs: readonly { value: T; label: string }[];
+  value: T;
+  onSelect: (value: T) => void;
+}) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const next = getNextTabIndex(event.key, index, tabs.length);
+    if (next === undefined) return;
+
+    event.preventDefault();
+    buttons.current[next]?.focus();
+    onSelect(tabs[next].value);
+  }
+
+  return (
+    <div className={`${section}-tabs`} role="tablist" aria-label={label}>
+      {tabs.map((tab, index) => (
+        <button
+          key={tab.value}
+          ref={(button) => { buttons.current[index] = button; }}
+          id={`${section}-tab-${tab.value}`}
+          type="button"
+          role="tab"
+          aria-selected={value === tab.value}
+          aria-controls={`${section}-panel`}
+          tabIndex={value === tab.value ? 0 : -1}
+          onClick={() => onSelect(tab.value)}
+          onKeyDown={(event) => handleKeyDown(event, index)}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type NewsFilter = (typeof newsTabs)[number]["value"];
+
+function News() {
+  const [{ filter, expanded }, setSelection] = useState<{
+    filter: NewsFilter;
+    expanded: boolean;
+  }>({ filter: "all", expanded: false });
+  const rows = getNewsRows(filter, expanded);
+  const listLabel = expanded ? "最新8件へ" : filter === "all" ? "一覧を見る" : "全件一覧へ";
+
   return (
     <section
       className="panel news"
@@ -327,69 +387,23 @@ function News({ rows }: { rows: NewsRows }) {
           id="all-news"
           className="heading-action"
           type="button"
-          aria-expanded="false"
+          aria-expanded={expanded}
           aria-controls="news-panel"
+          onClick={() =>
+            setSelection((selection) => ({ filter: "all", expanded: !selection.expanded }))
+          }
         >
-          一覧を見る
+          {listLabel}
         </button>
       </div>
-      <div className="news-tabs" role="tablist" aria-label="お知らせの種類">
-        <button
-          id="news-tab-all"
-          role="tab"
-          type="button"
-          aria-selected="true"
-          aria-controls="news-panel"
-          data-news="all"
-        >
-          すべて
-        </button>
-        <button
-          id="news-tab-notice"
-          role="tab"
-          type="button"
-          aria-selected="false"
-          aria-controls="news-panel"
-          tabIndex={-1}
-          data-news="notice"
-        >
-          お知らせ
-        </button>
-        <button
-          id="news-tab-update"
-          role="tab"
-          type="button"
-          aria-selected="false"
-          aria-controls="news-panel"
-          tabIndex={-1}
-          data-news="update"
-        >
-          アップデート
-        </button>
-        <button
-          id="news-tab-event"
-          role="tab"
-          type="button"
-          aria-selected="false"
-          aria-controls="news-panel"
-          tabIndex={-1}
-          data-news="event"
-        >
-          イベント
-        </button>
-        <button
-          id="news-tab-maintenance"
-          role="tab"
-          type="button"
-          aria-selected="false"
-          aria-controls="news-panel"
-          tabIndex={-1}
-          data-news="maintenance"
-        >
-          メンテナンス
-        </button>
-      </div>
-      <div id="news-panel" role="tabpanel" aria-labelledby="news-tab-all">
+      <SectionTabs
+        section="news"
+        label="お知らせの種類"
+        tabs={newsTabs}
+        value={filter}
+        onSelect={(filter) => setSelection({ filter, expanded: false })}
+      />
+      <div id="news-panel" role="tabpanel" aria-labelledby={`news-tab-${filter}`}>
         <table className="news-table" aria-label="告知一覧">
           <colgroup>
             <col className="date-col" />
@@ -510,7 +524,7 @@ function ClanBoard() {
   );
 }
 
-function EventsColumn({ rankingRows }: { rankingRows: RankingRows }) {
+function EventsColumn() {
   return (
     <aside
       className="events-column"
@@ -575,52 +589,45 @@ function EventsColumn({ rankingRows }: { rankingRows: RankingRows }) {
         <small>開催日程・受付時間</small>
       </a>
 
-      <section
-        className="panel rankings"
-        id="rankings"
-        tabIndex={-1}
-        aria-labelledby="rank-heading"
-      >
-        <div className="panel-heading">
-          <h2 id="rank-heading">週間ランキング</h2>
-        </div>
-        <div className="rank-tabs" role="tablist" aria-label="ランキング種別">
-          <button
-            id="rank-tab-players"
-            type="button"
-            role="tab"
-            aria-selected="true"
-            aria-controls="rank-panel"
-            data-rank="players"
-          >
-            個人
-          </button>
-          <button
-            id="rank-tab-clans"
-            type="button"
-            role="tab"
-            aria-selected="false"
-            aria-controls="rank-panel"
-            tabIndex={-1}
-            data-rank="clans"
-          >
-            クラン
-          </button>
-        </div>
-        <div id="rank-panel" role="tabpanel" aria-labelledby="rank-tab-players">
-          <ol className="rank-list" id="rank-list">
-            {rankingRows.map(([name, score], index) => (
-              <li key={name}>
-                <span className="rank-position" aria-hidden="true">{index + 1}</span>
-                <span className="rank-name">{name}</span>
-                <span className="rank-score">{score}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-        <p className="rank-date">11/20～11/26 の獲得ポイント</p>
-      </section>
+      <Rankings />
     </aside>
+  );
+}
+
+function Rankings() {
+  const [group, setGroup] = useState<(typeof rankTabs)[number]["value"]>("players");
+  const rows = getRankingRows(group);
+
+  return (
+    <section
+      className="panel rankings"
+      id="rankings"
+      tabIndex={-1}
+      aria-labelledby="rank-heading"
+    >
+      <div className="panel-heading">
+        <h2 id="rank-heading">週間ランキング</h2>
+      </div>
+      <SectionTabs
+        section="rank"
+        label="ランキング種別"
+        tabs={rankTabs}
+        value={group}
+        onSelect={setGroup}
+      />
+      <div id="rank-panel" role="tabpanel" aria-labelledby={`rank-tab-${group}`}>
+        <ol className="rank-list" id="rank-list">
+          {rows.map(([name, score], index) => (
+            <li key={name}>
+              <span className="rank-position" aria-hidden="true">{index + 1}</span>
+              <span className="rank-name">{name}</span>
+              <span className="rank-score">{score}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <p className="rank-date">11/20～11/26 の獲得ポイント</p>
+    </section>
   );
 }
 
