@@ -1,33 +1,140 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { categories, getNewsRows, getNextTabIndex, getRankingRows, mountPortal } from "./portal";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEventHandler,
+  type RefObject,
+} from "react";
+import { Campaign } from "./campaign";
+import {
+  categories,
+  getArticle,
+  getNewsRows,
+  getRankingRows,
+  type DetailAction,
+  type DetailId,
+} from "./portal-data";
+import { Bulletin, DetailDialog } from "./portal-details";
+import { getNextTabIndex } from "./tab-keys";
 
-export function PortalView() {
-  useEffect(mountPortal, []);
+type OpenDetail = (id: DetailId) => void;
+type ArticleLinkClick = MouseEventHandler<HTMLAnchorElement>;
+
+export function PortalView({ fragment }: { fragment: string }) {
+  const [signedIn, setSignedIn] = useState(false);
+  const [detailId, setDetailId] = useState<DetailId | null>(null);
+  const accountToggleRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const articleRef = useRef<HTMLElement>(null);
+  const headlineRef = useRef<HTMLHeadingElement>(null);
+  const returnLink = useRef<HTMLAnchorElement | null>(null);
+  const wasReadingArticle = useRef(false);
+
+  const articlePrefix = "article/";
+  const article = fragment.startsWith(articlePrefix)
+    ? getArticle(fragment.slice(articlePrefix.length))
+    : undefined;
+  const readingArticle = article !== undefined;
+  const section = readingArticle ? "news" : fragment || "top";
+  const title = article
+    ? `${article.title}｜STRIKE RELAY`
+    : "STRIKE RELAY｜メンバーサイト（縦送り版）";
+
+  useLayoutEffect(() => {
+    if (article) {
+      headlineRef.current?.focus({ preventScroll: true });
+      const panel = articleRef.current;
+      if (panel) {
+        const top = panel.getBoundingClientRect().top;
+        if (top < 0 || top > window.innerHeight / 2) panel.scrollIntoView();
+      }
+    } else if (wasReadingArticle.current) {
+      const target = fragment && document.getElementById(fragment);
+      if (target) {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView();
+      } else if (returnLink.current?.isConnected) {
+        returnLink.current.focus({ preventScroll: true });
+      }
+      returnLink.current = null;
+    }
+    wasReadingArticle.current = article !== undefined;
+  }, [article, fragment]);
+
+  const rememberArticleLink: ArticleLinkClick = (event) => {
+    if (!readingArticle && event.button === 0 &&
+        !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+      returnLink.current = event.currentTarget;
+    }
+  };
+
+  function handleDetailAction(action: DetailAction) {
+    if ("detail" in action) {
+      setDetailId(action.detail);
+      return;
+    }
+    if (action.action === "login-launcher") {
+      setSignedIn(true);
+      setDetailId("launcher");
+    } else if (action.action === "login") {
+      setSignedIn(true);
+      setDetailId(null);
+      dialogRef.current?.close();
+      accountToggleRef.current?.focus();
+    }
+  }
 
   return (
     <>
+      <title>{title}</title>
       <a className="skip-link" href="#news">
         お知らせへスキップ
       </a>
-      <PortalBar />
+      <PortalBar signedIn={signedIn} onOpenDetail={setDetailId} />
       <div className="site-width site">
-        <SiteNavigation />
+        <SiteNavigation section={section} onOpenDetail={setDetailId} />
         <Masthead />
         <main>
           <div className="columns">
-            <PlayColumn />
-            <CenterColumn />
-            <EventsColumn />
+            <PlayColumn
+              signedIn={signedIn}
+              accountToggleRef={accountToggleRef}
+              onToggleAccount={() => setSignedIn((current) => !current)}
+              onOpenDetail={setDetailId}
+            />
+            <div className="center-column">
+              <Campaign
+                hidden={readingArticle}
+                dialogOpen={detailId !== null}
+                onArticleLinkClick={rememberArticleLink}
+              />
+              <News hidden={readingArticle} onArticleLinkClick={rememberArticleLink} />
+              <Bulletin
+                article={article}
+                articleRef={articleRef}
+                headlineRef={headlineRef}
+                onOpenDetail={setDetailId}
+              />
+              <ClanBoard hidden={readingArticle} onOpenDetail={setDetailId} />
+            </div>
+            <EventsColumn onOpenDetail={setDetailId} onArticleLinkClick={rememberArticleLink} />
           </div>
         </main>
-        <SiteFooter />
+        <SiteFooter onOpenDetail={setDetailId} />
       </div>
-      <DetailDialog />
+      <DetailDialog
+        detailId={detailId}
+        signedIn={signedIn}
+        dialogRef={dialogRef}
+        onClose={() => setDetailId(null)}
+        onAction={handleDetailAction}
+      />
     </>
   );
 }
 
-function PortalBar() {
+function PortalBar({ signedIn, onOpenDetail }: { signedIn: boolean; onOpenDetail: OpenDetail }) {
   return (
     <div className="portal-bar">
       <div className="site-width portal-inner">
@@ -35,10 +142,10 @@ function PortalBar() {
           <i aria-hidden="true">RN</i> RELAY NETWORK
         </span>
         <div className="portal-links">
-          <button type="button" id="portal-member" data-detail="register">
-            無料会員登録
+          <button type="button" id="portal-member" onClick={() => onOpenDetail("register")}>
+            {signedIn ? "メンバー情報" : "無料会員登録"}
           </button>
-          <button type="button" data-detail="support">
+          <button type="button" onClick={() => onOpenDetail("support")}>
             よくある質問
           </button>
         </div>
@@ -47,42 +154,58 @@ function PortalBar() {
   );
 }
 
-function SiteNavigation() {
+function SiteNavigation({ section, onOpenDetail }: { section: string; onOpenDetail: OpenDetail }) {
   return (
     <nav className="site-nav" aria-label="メインメニュー">
       <ul>
         <li>
-          <a className="is-current" href="#top" aria-current="page">
+          <a
+            href="#top"
+            className={section === "top" ? "is-current" : undefined}
+            aria-current={section === "top" ? "page" : undefined}
+          >
             トップ<small>TOP</small>
           </a>
         </li>
         <li>
-          <a href="#news">
+          <a
+            href="#news"
+            className={section === "news" ? "is-current" : undefined}
+            aria-current={section === "news" ? "location" : undefined}
+          >
             お知らせ<small>NEWS</small>
           </a>
         </li>
         <li>
-          <button type="button" data-detail="guide">
+          <button type="button" onClick={() => onOpenDetail("guide")}>
             ゲームガイド<small>GUIDE</small>
           </button>
         </li>
         <li>
-          <a href="#clans">
+          <a
+            href="#clans"
+            className={section === "clans" ? "is-current" : undefined}
+            aria-current={section === "clans" ? "location" : undefined}
+          >
             クラン<small>CLAN</small>
           </a>
         </li>
         <li>
-          <a href="#rankings">
+          <a
+            href="#rankings"
+            className={section === "rankings" ? "is-current" : undefined}
+            aria-current={section === "rankings" ? "location" : undefined}
+          >
             ランキング<small>RANKING</small>
           </a>
         </li>
         <li>
-          <button type="button" data-detail="download">
+          <button type="button" onClick={() => onOpenDetail("download")}>
             ダウンロード<small>DOWNLOAD</small>
           </button>
         </li>
         <li>
-          <button type="button" data-detail="support">
+          <button type="button" onClick={() => onOpenDetail("support")}>
             サポート<small>SUPPORT</small>
           </button>
         </li>
@@ -115,12 +238,22 @@ function Masthead() {
   );
 }
 
-function PlayColumn() {
+function PlayColumn({
+  signedIn,
+  accountToggleRef,
+  onToggleAccount,
+  onOpenDetail,
+}: {
+  signedIn: boolean;
+  accountToggleRef: RefObject<HTMLButtonElement | null>;
+  onToggleAccount: () => void;
+  onOpenDetail: OpenDetail;
+}) {
   return (
     <aside className="play-column" aria-label="プレイとサーバー情報">
       <div className="member-area">
         <div className="launcher-panel">
-          <button className="game-start" type="button" data-detail="launcher">
+          <button className="game-start" type="button" onClick={() => onOpenDetail("launcher")}>
             <strong>
               GAME
               <br />
@@ -135,9 +268,9 @@ function PlayColumn() {
           </div>
           <div className="account-body">
             <p className="account-state" id="account-state" aria-live="polite">
-              ゲストIDでログインできます
+              {signedIn ? "RELAY_GUEST でログイン中" : "ゲストIDでログインできます"}
             </p>
-            <div className="account-fields" id="account-fields">
+            <div className="account-fields" id="account-fields" hidden={signedIn}>
               <label>
                 ID{" "}
                 <input
@@ -159,21 +292,27 @@ function PlayColumn() {
                 />
               </label>
             </div>
-            <button type="button" className="metal-button" id="account-toggle">
-              ログイン
+            <button
+              type="button"
+              className="metal-button"
+              id="account-toggle"
+              ref={accountToggleRef}
+              onClick={onToggleAccount}
+            >
+              {signedIn ? "ログアウト" : "ログイン"}
             </button>
-            <button className="small-link" type="button" data-detail="register">
-              無料会員登録はこちら
+            <button className="small-link" type="button" onClick={() => onOpenDetail("register")}>
+              {signedIn ? "メンバー情報を見る" : "無料会員登録はこちら"}
             </button>
           </div>
         </section>
       </div>
 
       <div className="quick-links" aria-label="プレイの準備">
-        <button type="button" data-detail="download">
+        <button type="button" onClick={() => onOpenDetail("download")}>
           ゲームダウンロード
         </button>
-        <button type="button" data-detail="guide">
+        <button type="button" onClick={() => onOpenDetail("guide")}>
           はじめての方へ
         </button>
       </div>
@@ -198,112 +337,6 @@ function PlayColumn() {
   );
 }
 
-function CenterColumn() {
-  return (
-    <div className="center-column">
-      <Campaign />
-      <News />
-      <Bulletin />
-      <ClanBoard />
-    </div>
-  );
-}
-
-function Campaign() {
-  return (
-    <section className="campaign" data-slide-axis="y" aria-label="トピックス">
-      <div className="campaign-controls">
-        <span className="campaign-label">トピックス</span>
-        <button
-          className="campaign-rotation"
-          type="button"
-          aria-label="自動切り替えを一時停止"
-          title="自動切り替えを一時停止"
-        >
-          Ⅱ
-        </button>
-        <div
-          className="campaign-tabs"
-          role="tablist"
-          aria-label="トピックスの切り替え"
-        >
-          <button
-            id="campaign-tab-0"
-            role="tab"
-            aria-selected="true"
-            aria-controls="campaign-panel"
-            type="button"
-            aria-label="霧の埠頭"
-          >
-            1
-          </button>
-          <button
-            id="campaign-tab-1"
-            role="tab"
-            aria-selected="false"
-            aria-controls="campaign-panel"
-            tabIndex={-1}
-            type="button"
-            aria-label="冬の新兵応援"
-          >
-            2
-          </button>
-          <button
-            id="campaign-tab-2"
-            role="tab"
-            aria-selected="false"
-            aria-controls="campaign-panel"
-            tabIndex={-1}
-            type="button"
-            aria-label="RELAY CUP 2013"
-          >
-            3
-          </button>
-        </div>
-      </div>
-      <div
-        id="campaign-panel"
-        className="campaign-stage"
-        role="tabpanel"
-        aria-labelledby="campaign-tab-0"
-      >
-        <div className="campaign-slide campaign-harbor" data-active="">
-          <a className="campaign-link" href="#article/harbor">
-            <span className="campaign-kicker">
-              アップデート <span>11.27</span>
-            </span>
-            <strong className="campaign-title">
-              <span>新マップ</span> 霧の埠頭
-            </strong>
-            <span className="campaign-caption">チームデスマッチに登場</span>
-          </a>
-        </div>
-        <div className="campaign-slide campaign-recruit" inert>
-          <a className="campaign-link" href="#article/winter">
-            <span className="campaign-kicker">
-              キャンペーン <span>11.27～12.11</span>
-            </span>
-            <strong className="campaign-title">冬の新兵応援</strong>
-            <span className="campaign-caption">
-              偵察ゴーグル（7日）プレゼント！
-            </span>
-          </a>
-        </div>
-        <div className="campaign-slide campaign-cup" inert>
-          <a className="campaign-link" href="#article/cup">
-            <span className="campaign-kicker">
-              公式クラン大会 <span>12.8（日）締切</span>
-            </span>
-            <strong className="campaign-title">
-              RELAY CUP <span>2013</span>
-            </strong>
-            <span className="campaign-caption">WINTER 参加クラン募集中</span>
-          </a>
-        </div>
-      </div>
-    </section>
-  );
-}
 
 const newsTabs = [
   { value: "all", label: "すべて" },
@@ -366,7 +399,13 @@ function SectionTabs<T extends string>({
 
 type NewsFilter = (typeof newsTabs)[number]["value"];
 
-function News() {
+function News({
+  hidden,
+  onArticleLinkClick,
+}: {
+  hidden: boolean;
+  onArticleLinkClick: ArticleLinkClick;
+}) {
   const [{ filter, expanded }, setSelection] = useState<{
     filter: NewsFilter;
     expanded: boolean;
@@ -378,6 +417,7 @@ function News() {
     <section
       className="panel news"
       id="news"
+      hidden={hidden}
       tabIndex={-1}
       aria-labelledby="news-heading"
     >
@@ -423,7 +463,11 @@ function News() {
                 <td><time dateTime={row.date}>{row.dateLabel}</time></td>
                 <td><span className="news-kind" data-kind={row.type}>{row.category}</span></td>
                 <td>
-                  <a className="news-title" href={`#article/${row.id}`}>
+                  <a
+                    className="news-title"
+                    href={`#article/${row.id}`}
+                    onClick={onArticleLinkClick}
+                  >
                     <span>{row.title}</span>
                     {row.isNew && <span className="news-new">NEW</span>}
                   </a>
@@ -437,38 +481,13 @@ function News() {
   );
 }
 
-function Bulletin() {
-  return (
-    <article
-      className="panel bulletin"
-      id="bulletin"
-      aria-labelledby="bulletin-title"
-      hidden
-    >
-      <div className="panel-heading">
-        <h2>運営からのお知らせ</h2>
-      </div>
-      <div className="bulletin-sheet">
-        <div className="bulletin-meta">
-          <span className="news-kind" id="bulletin-kind"></span>
-          <time id="bulletin-date"></time>
-        </div>
-        <h3 id="bulletin-title" tabIndex={-1}></h3>
-        <div id="bulletin-copy"></div>
-        <p className="bulletin-sign">STRIKE RELAY 運営チーム</p>
-      </div>
-      <p className="bulletin-return">
-        <a href="#news">新着情報一覧に戻る</a>
-      </p>
-    </article>
-  );
-}
 
-function ClanBoard() {
+function ClanBoard({ hidden, onOpenDetail }: { hidden: boolean; onOpenDetail: OpenDetail }) {
   return (
     <section
       className="panel clan"
       id="clans"
+      hidden={hidden}
       tabIndex={-1}
       aria-labelledby="clan-heading"
     >
@@ -477,7 +496,7 @@ function ClanBoard() {
         <button
           className="heading-action"
           type="button"
-          data-detail="clan-board"
+          onClick={() => onOpenDetail("clan-board")}
         >
           掲示板へ
         </button>
@@ -488,7 +507,7 @@ function ClanBoard() {
             B
           </span>
           <div>
-            <button type="button" data-detail="clan-brass">
+            <button type="button" onClick={() => onOpenDetail("clan-brass")}>
               BRASS OWLS
             </button>
             <span>平日22時ごろから。初心者さん歓迎</span>
@@ -500,7 +519,7 @@ function ClanBoard() {
             N
           </span>
           <div>
-            <button type="button" data-detail="clan-north">
+            <button type="button" onClick={() => onOpenDetail("clan-north")}>
               NORTH PIER
             </button>
             <span>土曜のクラン戦、あと2名募集！</span>
@@ -512,7 +531,7 @@ function ClanBoard() {
             R
           </span>
           <div>
-            <button type="button" data-detail="clan-relay">
+            <button type="button" onClick={() => onOpenDetail("clan-relay")}>
               RELAY 07
             </button>
             <span>VCなしでのんびり遊んでます</span>
@@ -524,7 +543,13 @@ function ClanBoard() {
   );
 }
 
-function EventsColumn() {
+function EventsColumn({
+  onOpenDetail,
+  onArticleLinkClick,
+}: {
+  onOpenDetail: OpenDetail;
+  onArticleLinkClick: ArticleLinkClick;
+}) {
   return (
     <aside
       className="events-column"
@@ -539,7 +564,7 @@ function EventsColumn() {
             <button
               className="item-link"
               type="button"
-              data-detail="item-goggles"
+              onClick={() => onOpenDetail("item-goggles")}
             >
               <span
                 className="item-thumb item-goggles"
@@ -553,7 +578,7 @@ function EventsColumn() {
             <button
               className="item-link"
               type="button"
-              data-detail="item-boost"
+              onClick={() => onOpenDetail("item-boost")}
             >
               <span className="item-thumb item-boost" aria-hidden="true"></span>
               <span className="item-name">EXPブースト</span>
@@ -564,7 +589,7 @@ function EventsColumn() {
             <button
               className="item-link"
               type="button"
-              data-detail="item-supply"
+              onClick={() => onOpenDetail("item-supply")}
             >
               <span
                 className="item-thumb item-supply"
@@ -577,13 +602,17 @@ function EventsColumn() {
         </ul>
       </section>
 
-      <a className="promo promo-cup" href="#article/cup">
+      <a className="promo promo-cup" href="#article/cup" onClick={onArticleLinkClick}>
         <span>公式クラン大会</span>
         <strong>RELAY CUP</strong>
         <b>2013 WINTER</b>
         <small>開催日程・参加要項</small>
       </a>
-      <a className="promo promo-recruit promo-cafe" href="#article/cafe">
+      <a
+        className="promo promo-recruit promo-cafe"
+        href="#article/cafe"
+        onClick={onArticleLinkClick}
+      >
         <span>公認ネットカフェ</span>
         <strong>12月 店舗対戦会</strong>
         <small>開催日程・受付時間</small>
@@ -631,43 +660,22 @@ function Rankings() {
   );
 }
 
-function SiteFooter() {
+function SiteFooter({ onOpenDetail }: { onOpenDetail: OpenDetail }) {
   return (
     <footer className="site-footer">
       <div>
-        <button type="button" data-detail="guide">
+        <button type="button" onClick={() => onOpenDetail("guide")}>
           プレイガイド
         </button>
-        <button type="button" data-detail="support">
+        <button type="button" onClick={() => onOpenDetail("support")}>
           よくある質問
         </button>
-        <button type="button" data-detail="credits">
+        <button type="button" onClick={() => onOpenDetail("credits")}>
           素材クレジット
         </button>
         <a href="#top">ページの先頭</a>
       </div>
       <p>© 2013 RELAY NETWORK. STRIKE RELAY は架空のゲームです。</p>
     </footer>
-  );
-}
-
-function DetailDialog() {
-  return (
-    <dialog id="detail" aria-labelledby="detail-title">
-      <div className="dialog-header">
-        <span>STRIKE RELAY</span>
-        <form method="dialog">
-          <button type="submit" aria-label="閉じる">
-            ×
-          </button>
-        </form>
-      </div>
-      <div className="dialog-body">
-        <p className="dialog-meta" id="detail-meta"></p>
-        <h2 id="detail-title" tabIndex={-1}></h2>
-        <div id="detail-body"></div>
-        <div className="dialog-actions" id="detail-actions"></div>
-      </div>
-    </dialog>
   );
 }

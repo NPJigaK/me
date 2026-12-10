@@ -1,4 +1,5 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
+import { createRootRoute, HeadContent, Scripts } from '@tanstack/react-router'
 import portalStyles from '../portal/style.css?url'
 
 export const Route = createRootRoute({
@@ -6,28 +7,23 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      {
-        name: 'description',
-        content: '架空の基本プレイ無料FPS「STRIKE RELAY」のメンバーサイト。',
-      },
-      { title: 'STRIKE RELAY｜メンバーサイト（縦送り版）' },
     ],
     links: [
       { rel: 'icon', href: 'data:,' },
       { rel: 'stylesheet', href: portalStyles },
     ],
   }),
-  component: RootDocument,
+  shellComponent: RootDocument,
 })
 
-function RootDocument() {
+function RootDocument({ children }: { children: ReactNode }) {
   return (
     <html lang="ja">
       <head>
         <HeadContent />
       </head>
       <body id="top" className="vertical-portal">
-        <Outlet />
+        {children}
         <Scripts />
       </body>
     </html>

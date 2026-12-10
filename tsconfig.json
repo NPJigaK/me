@@ -12,7 +12,6 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "allowJs": true,
     "types": [
       "vite/client",
       "node"
